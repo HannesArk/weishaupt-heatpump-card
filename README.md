@@ -8,7 +8,10 @@ Privates Projekt, keine Verbindung zur Max Weishaupt SE.
 
 - Strömung in den Rohren: schnell beim Heizen, langsam in der Heizpause, stehend in der Standzeit
 - Etagen: leuchtend orange = Wärme angefordert und Heizwasser fließt, schwach orange = angefordert, aber gerade kein Heizwasser, grau = keine Anforderung oder keine Angabe zu Heizkörpern
-- Fehler und Warnungen nur, wenn welche anliegen
+- Fehler und Warnungen nur, wenn welche anliegen, mit Bedeutung nach dem Handbuch Evoblock WEB
+- Arbeitszahl sowie Strom und Wärme von heute
+- Band der letzten 24 Stunden: Heizen, Pause, Standzeit, Warmwasser, Abtauen und Zahl der Verdichterstarts
+- Auf schmalen Bildschirmen stehen die Etagen untereinander
 - Klick auf einen Wert öffnet den Verlauf
 
 Die Hydraulik ist fest gezeichnet: ein Heizkreis, Puffer im Rücklauf, Umschaltung auf Warmwasser im Innengerät. Andere Anlagen brauchen ein angepasstes Schema.
@@ -52,7 +55,7 @@ floors:
 
 ### `entities`
 
-Die Karte ist auf die Zustände der Integration `weishaupt_modbus` abgestimmt. Ausgewertet wird jeweils die letzte Zahl im Zustand. Nicht angegebene Werte erscheinen als „–“.
+Die Karte ist auf die Zustände der Integration `weishaupt_modbus` abgestimmt. Ausgewertet wird jeweils die letzte Zahl im Zustand. Nicht angegebene Werte erscheinen als „–“, Kennzahlen ohne Entität werden ausgeblendet. Ohne `status` steht dort „Unbekannt“.
 
 | Schlüssel | Bedeutung |
 |---|---|
@@ -67,6 +70,8 @@ Die Karte ist auf die Zustände der Integration `weishaupt_modbus` abgestimmt. A
 | `heater_1`, `heater_2` | Status der E-Heizung |
 | `error`, `warning` | Fehler- und Warncode (65535 = keiner) |
 | `error_free`, `fault` | Störmeldung (0 = Störung) |
+| `cop_month`, `cop_yesterday` | Arbeitszahl des Monats und von gestern |
+| `electricity_today`, `heat_today` | Strom und Wärme heute in kWh |
 
 ### `floors`
 
@@ -86,7 +91,12 @@ Die Karte ist auf die Zustände der Integration `weishaupt_modbus` abgestimmt. A
 |---|---|---|
 | `running_above` | `100` | ab dieser Leistung (W) gilt der Verdichter als laufend |
 | `circulation_above` | `2` | ab dieser Leistung (W) gilt die Zirkulation als laufend |
+| `history` | `true` | `false` blendet das 24-Stunden-Band aus |
 | `labels` | | `heat_pump`, `buffer`, `tank`, `note` |
+
+## Fehlertexte
+
+Die Texte sind sinngemäß aus der Montage- und Betriebsanleitung des Innengeräts (83336001, Kapitel 10.2) übernommen und gelten für den Evoblock WEB. Dass die über Modbus gemeldeten Codes genau diesen Codes entsprechen, ist nicht an einem echten Fehler geprüft. Maßgeblich sind Anzeige am Gerät und Handbuch.
 
 ## Entwicklung
 
