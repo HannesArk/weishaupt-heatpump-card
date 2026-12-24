@@ -1,13 +1,13 @@
 # weishaupt-heatpump-card
 
-Dashboard-Karte für Home Assistant: Live-Schema einer Weishaupt-Wärmepumpe mit Innengerät, Puffer im Rücklauf, Warmwasserspeicher, Überströmventil und bis zu mehreren Etagen.
+Dashboard-Karte für Home Assistant: Live-Schema einer Weishaupt-Wärmepumpe mit Innengerät, Puffer im Rücklauf, Warmwasserspeicher, Überströmventil und mehreren Etagen.
 
 Privates Projekt, keine Verbindung zur Max Weishaupt SE.
 
 ## Was die Karte zeigt
 
 - Strömung in den Rohren: schnell beim Heizen, langsam in der Heizpause, stehend in der Standzeit
-- Etagen: leuchtend orange = Wärme angefordert und Heizwasser fließt, schwach orange = angefordert, aber gerade kein Heizwasser, grau = keine Anforderung
+- Etagen: leuchtend orange = Wärme angefordert und Heizwasser fließt, schwach orange = angefordert, aber gerade kein Heizwasser, grau = keine Anforderung oder keine Angabe zu Heizkörpern
 - Fehler und Warnungen nur, wenn welche anliegen
 - Klick auf einen Wert öffnet den Verlauf
 
@@ -73,10 +73,10 @@ Die Karte ist auf die Zustände der Integration `weishaupt_modbus` abgestimmt. A
 | Schlüssel | Bedeutung |
 |---|---|
 | `name` | Name der Etage, Pflicht |
-| `info` | Zeile darunter; ohne Angabe „Ø aus n Räumen“ |
+| `info` | Zeile darunter; ohne Angabe bei mehreren Räumen „Ø aus n Räumen“ |
 | `temperature` | Temperatur der Etage; ohne Angabe Mittelwert der Räume |
 | `rooms` | Liste aus `name` und `entity` |
-| `radiators` | Liste aus `entity` und entweder `above` (Ventilöffnung) oder `demand` (Raumregelung) |
+| `radiators` | Liste aus `entity` und entweder `above` (Ventilöffnung) oder `demand` (Raumregelung). Ein Thermostat zählt, wenn es eingeschaltet ist und `hvac_action` `heating` meldet. Ohne Liste wird die Etage beim Heizen als durchströmt gezeichnet |
 | `count_entity` | Entität, die ein Klick auf die Heizkörper-Zeile öffnet |
 | `underground` | `true` für Etagen unter der Erde |
 

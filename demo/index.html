@@ -7,7 +7,6 @@
 :root{--card-background-color:#fff;--primary-text-color:#212121;--secondary-text-color:#727272;--error-color:#db4437;--warning-color:#ffa600;--page:#f3f4f6}
 :root.dark{--card-background-color:#1c1c1c;--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--page:#111}
 body{margin:12px;background:var(--page);color:var(--primary-text-color);font-family:Roboto,"Segoe UI",sans-serif}
-ha-card{display:block;background:var(--card-background-color);border-radius:12px;overflow:hidden}
 nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 button{font:inherit;padding:6px 12px}
 #log{font:12px monospace;margin-top:8px}
@@ -17,6 +16,13 @@ button{font:inherit;padding:6px 12px}
 <div id="log">Klick auf einen Wert zeigt hier die Entität.</div>
 <script src="../weishaupt-heatpump-card.js"></script>
 <script>
+// Ersatz für das Element, das sonst Home Assistant liefert
+customElements.define('ha-card', class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' }).innerHTML = '<style>:host{display:block;background:var(--card-background-color);border-radius:12px;overflow:hidden}</style><slot></slot>';
+  }
+});
 const config = {
   labels: { buffer: 'Puffer 120 l', tank: '300 l' },
   entities: Object.fromEntries(['status', 'supply', 'return', 'circuit_supply', 'circuit_setpoint', 'modulation', 'power', 'outdoor', 'intake',

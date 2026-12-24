@@ -56,7 +56,7 @@ function readFloor(floor, stateOf) {
       const demand = stateOf(r.demand ?? r.entity);
       if (!demand || missing(demand.state)) continue;
       known = true;
-      if (demand.attributes?.hvac_action === 'heating' && state(r.entity) === 'heat') active += 1;
+      if (demand.attributes?.hvac_action === 'heating' && !missing(state(r.entity)) && state(r.entity) !== 'off') active += 1;
     }
   }
   return { temperature, active: known ? active : null };
@@ -94,7 +94,8 @@ function readModel(config, stateOf, statusText) {
   const floors = config.floors.map((f) => {
     const data = readFloor(f, stateOf);
     const wants = data.active > 0;
-    return { ...data, wants, glow: wants && circulating, waiting: wants && !circulating && code >= 0 };
+    // Ohne Angaben zu Heizkörpern ist die Anforderung unbekannt: Strömung zeigen, Haus bleibt grau.
+    return { ...data, wants, open: wants || data.active === null, glow: wants && circulating, waiting: wants && !circulating && code >= 0 };
   });
 
   const circulation = num(state('circulation'));
@@ -138,17 +139,17 @@ function layout(floors) {
 
 /* Rohre als [Farbe, fließt, Pfad]; die Pfadrichtung ist die Fließrichtung. */
 function pipes(m, geo) {
-  const wants = m.floors.map((f) => f.wants);
-  const any = wants.some(Boolean);
-  const from = (i) => wants.slice(i).some(Boolean);
-  const upTo = (i) => wants.slice(0, i + 1).some(Boolean);
+  const open = m.floors.map((f) => f.open);
+  const any = open.some(Boolean);
+  const from = (i) => open.slice(i).some(Boolean);
+  const upTo = (i) => open.slice(0, i + 1).some(Boolean);
   const c = m.circulating;
   const main = m.producing || m.pause;
   const JOIN = 215; // Höhe des Puffer-Eingangs
   const list = [];
 
   geo.boxes.forEach((b, i) => {
-    list.push(['rl', c && wants[i], `M900 ${b.back}H835`]);
+    list.push(['rl', c && open[i], `M900 ${b.back}H835`]);
     if (b.back < JOIN) {
       const next = geo.boxes[i + 1]?.back;
       list.push(['rl', c && upTo(i), `M835 ${b.back}V${next !== undefined && next < JOIN ? next : JOIN}`]);
@@ -157,8 +158,8 @@ function pipes(m, geo) {
       list.push(['rl', c && from(i), `M835 ${b.back}V${previous !== undefined && previous > JOIN ? previous : JOIN}`]);
     }
   });
+  if (open.length) list.push(['rl', c && any, `M835 ${JOIN}H790`], ['vl', c && any, 'M790 70H870']);
   list.push(
-    ['rl', c && any, `M835 ${JOIN}H790`],
     ['rl', c, `M790 ${JOIN}H753`],
     ['rl', c, 'M590 265H430V340'],
     ['rl', m.hotWater, 'M590 520H430V340'],
@@ -167,12 +168,11 @@ function pipes(m, geo) {
     ['vl', c && !any, 'M790 70V212'],
     ['vl', m.hotWater, 'M470 190V380H588'],
     ['vl', c, 'M470 190H545V70H790'],
-    ['vl', c && any, 'M790 70H870'],
     ['vl', main, 'M205 190H470'],
   );
   geo.boxes.forEach((b, i) => {
     if (i > 0) list.push(['vl', c && from(i), `M870 ${geo.boxes[i - 1].supply}V${b.supply}`]);
-    list.push(['vl', c && wants[i], `M870 ${b.supply}H897`]);
+    list.push(['vl', c && open[i], `M870 ${b.supply}H897`]);
   });
   list.push(
     ['ww', m.tap === true, `M752 345H790V${geo.taps + 22}H897`],
@@ -214,7 +214,7 @@ function houseSvg(index, floors) {
 }
 
 function floorSvg(f, i, floors, box) {
-  const info = f.info ?? (f.rooms.length ? `Ø aus ${f.rooms.length} Räumen` : '');
+  const info = f.info ?? (f.rooms.length > 1 ? `Ø aus ${f.rooms.length} Räumen` : '');
   const first = f.radiators[0];
   const rooms = f.rooms
     .map((r, n) => {
@@ -225,7 +225,7 @@ function floorSvg(f, i, floors, box) {
   return `<g transform="translate(900 ${box.y})"><rect class="box" width="290" height="${box.h}" rx="12"/>
 <g class="house" data-id="f${i}house" transform="translate(12 22)">${houseSvg(i, floors)}</g>
 <text class="t" x="86" y="30">${esc(f.name)}</text><text class="s" x="86" y="49">${esc(info)}</text>
-${value({ id: `f${i}t`, entity: f.temperature, x: 280, y: 37, name: `${f.rooms.length ? 'Durchschnittstemperatur' : 'Temperatur'} ${f.name}`, w: 86, cls: 'big', a: 'end' })}
+${value({ id: `f${i}t`, entity: f.temperature, x: 280, y: 37, name: `${f.rooms.length > 1 ? 'Durchschnittstemperatur' : 'Temperatur'} ${f.name}`, w: 86, cls: 'big', a: 'end' })}
 ${f.radiators.length ? value({ id: `f${i}n`, entity: f.count_entity ?? first?.demand ?? first?.entity, x: 86, y: 82, name: `Heizkörper aktiv ${f.name}`, w: 194, cls: 'n', a: 'start' }) : ''}
 ${f.rooms.length ? '<path class="line" d="M86 97H280"/>' : ''}${rooms}</g>`;
 }
@@ -248,7 +248,7 @@ function schemaSvg(config, geo) {
 <path class="coil" data-id="coil" d="M590 380H610L630 402L606 424L630 446L606 468L630 490L610 520H590"/>
 <circle class="part" cx="340" cy="190" r="17"/><path class="sym" d="M333 180V200L352 190Z"/>${small(340, 226, 'Pumpe')}
 <g class="heater" data-id="heater"><rect class="part" x="376" y="175" width="60" height="30" rx="5"/></g><path class="sym" d="M408 178L399 192H405L402 202L413 187H407Z"/>
-${value({ id: 'heaterText', entity: e.heater_1, x: 406, y: 226, name: 'Status E-Heizung 1', w: 72, cls: 's' })}
+${value({ id: 'heaterText', entity: e.heater_1, x: 406, y: 226, name: 'E-Heizung', w: 72, cls: 's' })}
 <path class="part" d="M457 180L470 190L457 200ZM483 180L470 190L483 200ZM460 203L470 190L480 203Z"/>
 <path class="part" d="M420 327L430 340L440 327ZM420 353L430 340L440 353ZM417 330L430 340L417 350Z"/>
 <path class="part" d="M780 128H800L780 150H800Z"/>${small(774, 136, 'Überström-', 'end')}${small(774, 152, 'ventil', 'end')}
@@ -408,7 +408,7 @@ class WeishauptHeatpumpCard extends HTMLElement {
     this._text('circuit_setpoint', `Vorlauf-Soll ${show('circuit_setpoint')}`);
     this._text('hot_water', show('hot_water'));
     this._text('hot_water_setpoint', `Soll ${show('hot_water_setpoint')}`);
-    this._text('heaterText', 'E-Heizung');
+    this._text('heaterText', 'E-Heizung', m.heater ? 'an' : 'aus');
     this._text('circulation', `Zirkulation ${m.tap === null ? '–' : m.tap ? 'läuft' : 'steht'}`);
 
     this._config.floors.forEach((f, i) => {
@@ -434,13 +434,13 @@ class WeishauptHeatpumpCard extends HTMLElement {
     return `${active} von ${total} Heizkörpern ${active === 1 ? 'heizt' : 'heizen'}`;
   }
 
-  _text(id, text) {
+  _text(id, text, spoken = text) {
     const el = this._el[id];
     if (!el) return;
     const node = el.querySelector('text');
-    if (node.textContent === text) return;
-    node.textContent = text;
-    el.setAttribute('aria-label', `${el.dataset.name}: ${text}${el.dataset.e ? ', Verlauf öffnen' : ''}`);
+    if (node.textContent !== text) node.textContent = text;
+    const label = `${el.dataset.name}: ${spoken}${el.dataset.e ? ', Verlauf öffnen' : ''}`;
+    if (el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
   }
 
   _pipes(m) {
