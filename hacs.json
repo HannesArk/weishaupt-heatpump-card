@@ -1,0 +1,6 @@
+{
+  "name": "Weishaupt Heat Pump Card",
+  "filename": "weishaupt-heatpump-card.js",
+  "content_in_root": true,
+  "render_readme": true
+}

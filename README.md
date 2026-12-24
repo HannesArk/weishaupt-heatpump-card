@@ -1,0 +1,93 @@
+# weishaupt-heatpump-card
+
+Dashboard-Karte für Home Assistant: Live-Schema einer Weishaupt-Wärmepumpe mit Innengerät, Puffer im Rücklauf, Warmwasserspeicher, Überströmventil und bis zu mehreren Etagen.
+
+Privates Projekt, keine Verbindung zur Max Weishaupt SE.
+
+## Was die Karte zeigt
+
+- Strömung in den Rohren: schnell beim Heizen, langsam in der Heizpause, stehend in der Standzeit
+- Etagen: leuchtend orange = Wärme angefordert und Heizwasser fließt, schwach orange = angefordert, aber gerade kein Heizwasser, grau = keine Anforderung
+- Fehler und Warnungen nur, wenn welche anliegen
+- Klick auf einen Wert öffnet den Verlauf
+
+Die Hydraulik ist fest gezeichnet: ein Heizkreis, Puffer im Rücklauf, Umschaltung auf Warmwasser im Innengerät. Andere Anlagen brauchen ein angepasstes Schema.
+
+## Installation
+
+**Über den Marketplace** (Home Assistant ab 2026.11): Einstellungen → Marketplace → „Add from link“ und die Adresse dieses Repositorys eintragen.
+
+**Von Hand:** `weishaupt-heatpump-card.js` nach `/config/www/` kopieren und unter Einstellungen → Dashboards → Ressourcen `/local/weishaupt-heatpump-card.js` als JavaScript-Modul eintragen.
+
+## Konfiguration
+
+```yaml
+type: custom:weishaupt-heatpump-card
+labels:
+  buffer: Puffer 120 l
+  tank: 300 l
+entities:
+  status: sensor.betriebsanzeige
+  supply: sensor.vorlauf
+  return: sensor.ruecklauf
+  # … siehe Tabelle
+floors:
+  - name: Obergeschoss
+    rooms:
+      - name: Zimmer 1
+        entity: sensor.zimmer_1_temperatur
+    radiators:
+      - entity: sensor.zimmer_1_ventil   # gemessene Ventilöffnung in %
+        above: 10                        # zählt über 10 %
+  - name: Erdgeschoss
+    info: Wohnzimmer
+    temperature: sensor.wohnzimmer_temperatur
+    radiators:
+      - entity: climate.thermostat_1     # Thermostat am Heizkörper
+        demand: climate.wohnzimmer       # Raumregelung, deren hvac_action zählt
+  - name: Keller
+    underground: true
+    temperature: sensor.buero_temperatur
+```
+
+### `entities`
+
+Die Karte ist auf die Zustände der Integration `weishaupt_modbus` abgestimmt. Ausgewertet wird jeweils die letzte Zahl im Zustand. Nicht angegebene Werte erscheinen als „–“.
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `status` | Betriebsanzeige (z. B. 19 = Heizen, 20 = Warmwasser, 15 = Standzeit) |
+| `supply`, `return` | Vor- und Rücklauf der Wärmepumpe |
+| `circuit_supply` | Heizkreis-Vorlauf, erkennt die Heizpause |
+| `circuit_setpoint` | Vorlauf-Solltemperatur |
+| `modulation`, `power` | Leistungsanforderung in %, elektrische Leistung in W |
+| `outdoor`, `intake` | Außen- und Luftansaugtemperatur |
+| `hot_water`, `hot_water_setpoint` | Warmwasser Ist und Soll |
+| `circulation` | Leistung der Zirkulationspumpe in W |
+| `heater_1`, `heater_2` | Status der E-Heizung |
+| `error`, `warning` | Fehler- und Warncode (65535 = keiner) |
+| `error_free`, `fault` | Störmeldung (0 = Störung) |
+
+### `floors`
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `name` | Name der Etage, Pflicht |
+| `info` | Zeile darunter; ohne Angabe „Ø aus n Räumen“ |
+| `temperature` | Temperatur der Etage; ohne Angabe Mittelwert der Räume |
+| `rooms` | Liste aus `name` und `entity` |
+| `radiators` | Liste aus `entity` und entweder `above` (Ventilöffnung) oder `demand` (Raumregelung) |
+| `count_entity` | Entität, die ein Klick auf die Heizkörper-Zeile öffnet |
+| `underground` | `true` für Etagen unter der Erde |
+
+### Weitere Einstellungen
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `running_above` | `100` | ab dieser Leistung (W) gilt der Verdichter als laufend |
+| `circulation_above` | `2` | ab dieser Leistung (W) gilt die Zirkulation als laufend |
+| `labels` | | `heat_pump`, `buffer`, `tank`, `note` |
+
+## Entwicklung
+
+Es gibt keinen Build-Schritt. `demo/index.html` im Browser öffnen: Die Karte läuft dort mit simulierten Zuständen ohne Home Assistant.

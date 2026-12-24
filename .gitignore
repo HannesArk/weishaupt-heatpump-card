@@ -1,0 +1,5 @@
+# Persoenliche Konfiguration und Zugangsdaten gehoeren nicht ins Repo
+*.local.*
+*token*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>weishaupt-heatpump-card – Demo ohne Home Assistant</title>
+<style>
+:root{--card-background-color:#fff;--primary-text-color:#212121;--secondary-text-color:#727272;--error-color:#db4437;--warning-color:#ffa600;--page:#f3f4f6}
+:root.dark{--card-background-color:#1c1c1c;--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--page:#111}
+body{margin:12px;background:var(--page);color:var(--primary-text-color);font-family:Roboto,"Segoe UI",sans-serif}
+ha-card{display:block;background:var(--card-background-color);border-radius:12px;overflow:hidden}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button{font:inherit;padding:6px 12px}
+#log{font:12px monospace;margin-top:8px}
+</style>
+<nav id="nav"></nav>
+<div id="host"></div>
+<div id="log">Klick auf einen Wert zeigt hier die Entität.</div>
+<script src="../weishaupt-heatpump-card.js"></script>
+<script>
+const config = {
+  labels: { buffer: 'Puffer 120 l', tank: '300 l' },
+  entities: Object.fromEntries(['status', 'supply', 'return', 'circuit_supply', 'circuit_setpoint', 'modulation', 'power', 'outdoor', 'intake',
+    'hot_water', 'hot_water_setpoint', 'circulation', 'heater_1', 'heater_2', 'error', 'warning', 'error_free', 'fault'].map((k) => [k, `sensor.${k}`])),
+  floors: [
+    { name: 'Obergeschoss', rooms: [1, 2, 3, 4].map((n) => ({ name: `Zimmer ${n}`, entity: `sensor.room_${n}` })),
+      radiators: [1, 2, 3, 4].map((n) => ({ entity: `sensor.valve_${n}`, above: 10 })) },
+    { name: 'Erdgeschoss', info: 'Wohnzimmer', temperature: 'sensor.living', radiators: [1, 2].map((n) => ({ entity: `climate.living_trv_${n}`, demand: 'climate.living' })) },
+    { name: 'Keller', info: 'Büro', underground: true, temperature: 'sensor.office', radiators: [{ entity: 'climate.office' }] },
+  ],
+};
+const base = {
+  status: 'display_19', supply: '29.5', return: '27.5', circuit_supply: '29.5', circuit_setpoint: '28.0', modulation: '20', power: '420', outdoor: '4.0', intake: '4.5',
+  hot_water: '42.5', hot_water_setpoint: '43.0', circulation: '0', heater_1: 'status_0', heater_2: 'status_0', error: 'error_65535', warning: 'warning_65535', error_free: 'free_1', fault: 'fault_1',
+  room_1: '20.4', room_2: '20.1', room_3: '19.8', room_4: '21.0', living: '22.3', office: '21.5', valve_1: '100', valve_2: '45', valve_3: '0', valve_4: '80',
+};
+const texts = { 15: 'Standzeit', 19: 'Heizbetrieb', 20: 'Warmwasserbetrieb', 8: 'Abtauen' };
+const off = { modulation: '0', power: '20' };
+const cases = {
+  heizen: {},
+  pause: off,
+  standzeit: { ...off, status: 'display_15', circuit_supply: 'unknown' },
+  warmwasser: { status: 'display_20', modulation: '60', power: '1500', circuit_supply: 'unknown', circulation: '7' },
+  abtauen: { status: 'display_8', modulation: '40', power: '900' },
+  'ventile zu': { ...off, valve_1: '0', valve_2: '0', valve_4: '0', _living: 'idle' },
+  'e-heizung': { ...off, heater_1: 'status_1' },
+  fehler: { error: 'error_12', warning: 'warning_7', room_2: 'unavailable', intake: 'unknown' },
+  'störung': { ...off, fault: 'fault_0' },
+  offline: Object.fromEntries(Object.keys(base).filter((k) => !/room|valve|living|office/.test(k)).map((k) => [k, 'unavailable'])),
+};
+const formatEntityState = (s) => texts[s.state.split('_').pop()] ?? s.state;
+function hassFor(name) {
+  const c = { ...base, ...cases[name] };
+  const states = {};
+  for (const [k, v] of Object.entries(c)) if (k[0] !== '_') states[`sensor.${k}`] = { entity_id: `sensor.${k}`, state: v, attributes: {} };
+  states['climate.living'] = { state: 'heat', attributes: { hvac_action: c._living ?? 'heating' } };
+  states['climate.living_trv_1'] = states['climate.living_trv_2'] = { state: 'heat', attributes: {} };
+  states['climate.office'] = { state: 'heat', attributes: { hvac_action: 'idle' } };
+  return { states, formatEntityState };
+}
+const card = document.createElement('weishaupt-heatpump-card');
+card.setConfig(config);
+document.getElementById('host').append(card);
+document.addEventListener('hass-more-info', (ev) => (document.getElementById('log').textContent = ev.detail.entityId));
+const show = (name) => (card.hass = hassFor(name));
+const nav = document.getElementById('nav');
+for (const name of Object.keys(cases)) nav.append(Object.assign(document.createElement('button'), { textContent: name, onclick: () => show(name) }));
+nav.append(Object.assign(document.createElement('button'), { textContent: 'hell/dunkel', onclick: () => document.documentElement.classList.toggle('dark') }));
+show('heizen');
+</script>
+</html>
