@@ -8,6 +8,9 @@ Privates Projekt, keine Verbindung zur Max Weishaupt SE.
 
 - Strömung in den Rohren: schnell beim Heizen, langsam in der Heizpause, stehend in der Standzeit
 - Etagen: leuchtend orange = Wärme angefordert und Heizwasser fließt, schwach orange = angefordert, aber gerade kein Heizwasser, grau = keine Anforderung oder keine Angabe zu Heizkörpern
+- Räume, die Wärme anfordern: Name farbig mit Flamme; bei Etagen ohne `rooms` die Zeile `info` oder der Etagenname
+- Fenster je Raum: geschlossen, offen oder Fragezeichen bei fehlenden Daten
+- Umwälzpumpe und Zirkulationspumpe drehen sich, solange sie laufen
 - Fehler und Warnungen nur, wenn welche anliegen, mit Bedeutung nach dem Handbuch Evoblock WEB
 - Arbeitszahl sowie Strom und Wärme von heute
 - Band der letzten 24 Stunden: Heizen, Pause, Standzeit, Warmwasser, Abtauen und Zahl der Verdichterstarts
@@ -39,9 +42,11 @@ floors:
     rooms:
       - name: Zimmer 1
         entity: sensor.zimmer_1_temperatur
+        window: binary_sensor.zimmer_1_fenster
     radiators:
       - entity: sensor.zimmer_1_ventil   # gemessene Ventilöffnung in %
         above: 10                        # zählt über 10 %
+        room: Zimmer 1                   # färbt diesen Raumnamen bei Anforderung
   - name: Erdgeschoss
     info: Wohnzimmer
     temperature: sensor.wohnzimmer_temperatur
@@ -80,8 +85,9 @@ Die Karte ist auf die Zustände der Integration `weishaupt_modbus` abgestimmt. A
 | `name` | Name der Etage, Pflicht |
 | `info` | Zeile darunter; ohne Angabe bei mehreren Räumen „Ø aus n Räumen“ |
 | `temperature` | Temperatur der Etage; ohne Angabe Mittelwert der Räume |
-| `rooms` | Liste aus `name` und `entity` |
-| `radiators` | Liste aus `entity` und entweder `above` (Ventilöffnung) oder `demand` (Raumregelung). Ein Thermostat zählt, wenn es eingeschaltet ist und `hvac_action` `heating` meldet. Ohne Liste wird die Etage beim Heizen als durchströmt gezeichnet |
+| `rooms` | Liste aus `name`, `entity` und optional `window` |
+| `window` | Fensterkontakt oder Liste von Kontakten; für Etagen ohne `rooms` direkt an der Etage. `on`, `open` und `tilted` gelten als offen, `off` und `closed` als geschlossen, alles andere als unbekannt |
+| `radiators` | Liste aus `entity` und entweder `above` (Ventilöffnung) oder `demand` (Raumregelung), dazu optional `room` mit dem Namen aus `rooms`. Ein Thermostat zählt, wenn es eingeschaltet ist und `hvac_action` `heating` meldet. Ohne Liste wird die Etage beim Heizen als durchströmt gezeichnet |
 | `count_entity` | Entität, die ein Klick auf die Heizkörper-Zeile öffnet |
 | `underground` | `true` für Etagen unter der Erde |
 

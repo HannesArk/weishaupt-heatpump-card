@@ -3,7 +3,7 @@
  * Live-Schema einer Weishaupt-Wärmepumpe für Home-Assistant-Dashboards.
  * Eine Datei, keine Abhängigkeiten, kein Build-Schritt.
  */
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const TYPE = 'weishaupt-heatpump-card';
 
 /* ---------- Betriebsanzeige der Wärmepumpe (letzte Zahl im Zustand) ---------- */
@@ -209,22 +209,45 @@ function readFloor(floor, stateOf) {
 
   let known = false;
   let active = 0;
+  const demanding = new Set(); // Namen der Räume, deren Heizkörper Wärme anfordern
+  const count = (r) => {
+    active += 1;
+    demanding.add(r.room);
+  };
   for (const r of floor.radiators) {
     if (r.above !== undefined) {
       // Gemessene Ventilöffnung
       const opening = num(state(r.entity));
       if (opening === null) continue;
       known = true;
-      if (opening > r.above) active += 1;
+      if (opening > r.above) count(r);
     } else {
       // Raumregelung fordert Wärme an und das Thermostat ist eingeschaltet
       const demand = stateOf(r.demand ?? r.entity);
       if (!demand || missing(demand.state)) continue;
       known = true;
-      if (demand.attributes?.hvac_action === 'heating' && !missing(state(r.entity)) && state(r.entity) !== 'off') active += 1;
+      if (demand.attributes?.hvac_action === 'heating' && !missing(state(r.entity)) && state(r.entity) !== 'off') count(r);
     }
   }
-  return { temperature, active: known ? active : null };
+  return {
+    temperature,
+    active: known ? active : null,
+    rooms: floor.rooms.map((r) => ({ demand: demanding.has(r.name), window: readWindow(r.windows, stateOf) })),
+    window: readWindow(floor.windows, stateOf),
+  };
+}
+
+/* Ein Raum gilt als offen, sobald ein Fenster offen ist. Fehlt ein Kontakt, ist "zu" nicht sicher. */
+const WINDOW_OPEN = new Set(['on', 'open', 'tilted', 'opening', 'closing']);
+const WINDOW_CLOSED = new Set(['off', 'closed']);
+function readWindow(ids, stateOf) {
+  if (!ids.length) return null;
+  const state = (id) => stateOf(id)?.state;
+  const open = ids.filter((id) => WINDOW_OPEN.has(state(id)));
+  if (open.length) return { state: 'open', entity: open[0], text: open.length > 1 ? `${open.length} Fenster offen` : 'Fenster offen' };
+  const silent = ids.filter((id) => !WINDOW_CLOSED.has(state(id)));
+  if (!silent.length) return { state: 'closed', entity: ids[0], text: 'Fenster geschlossen' };
+  return { state: 'unknown', entity: silent[0], text: ids.length > 1 ? `${silent.length} von ${ids.length} Fensterkontakten ohne Daten` : 'Fensterkontakt ohne Daten' };
 }
 
 function readAlarms(state, entities, offline) {
@@ -418,14 +441,14 @@ const WIDE = {
     const e = config.entities;
     const l = config.labels;
     const t = geo.taps;
-    return `<svg class="wide" viewBox="8 28 1190 ${t + 42}" role="group" aria-label="Schema der Heizungsanlage">${TANK_FILL}
+    return `<svg class="wide" viewBox="8 28 1206 ${t + 42}" role="group" aria-label="Schema der Heizungsanlage">${TANK_FILL}
 <rect class="box" x="15" y="130" width="190" height="270" rx="14"/>
 <rect class="box" x="300" y="120" width="205" height="270" rx="14" stroke-dasharray="6 5"/>${small(314, 142, 'Innengerät', 'start')}
 <rect class="box" x="590" y="180" width="160" height="105" rx="12"/>
 <rect class="box" x="590" y="300" width="160" height="250" rx="12"/><rect x="591" y="301" width="158" height="248" rx="11" fill="url(#tank)"/>
 <g data-id="pipes"></g>
 <path class="coil" data-id="coil" d="M590 380H610L630 402L606 424L630 446L606 468L630 490L610 520H590"/>
-<circle class="part" cx="340" cy="190" r="17"/><path class="sym" d="M333 180V200L352 190Z"/>${small(340, 226, 'Pumpe')}
+${pumpSvg('mainPump', 'Umwälzpumpe', 340, 190, 1.13, 90)}${small(340, 226, 'Pumpe')}
 <g class="heater" data-id="heater"><rect class="part" x="376" y="175" width="60" height="30" rx="5"/></g><path class="sym" d="M408 178L399 192H405L402 202L413 187H407Z"/>
 ${value({ id: 'heaterText', entity: e.heater_1, x: 406, y: 226, name: 'E-Heizung', w: 72, cls: 's' })}
 <path class="part" d="M457 180L470 190L457 200ZM483 180L470 190L483 200ZM460 203L470 190L480 203Z"/>
@@ -446,10 +469,10 @@ ${title(670, 328, 'Warmwasser')}${small(670, 348, l.tank)}
 ${value({ id: 'hot_water', entity: e.hot_water, x: 690, y: 438, name: 'Warmwassertemperatur', w: 100, cls: 'big' })}
 ${value({ id: 'hot_water_setpoint', entity: e.hot_water_setpoint, x: 690, y: 466, name: 'Warmwasser-Solltemperatur', w: 100, cls: 'n', prefix: 'Soll ' })}
 ${small(655, t + 32, 'Kaltwasser', 'end')}
-<circle class="part" cx="835" cy="${t + 48}" r="13"/><path class="sym" d="M841 ${t + 40}V${t + 56}L826 ${t + 48}Z"/>
-<rect class="box" x="900" y="${t}" width="290" height="64" rx="12"/><text class="t" x="914" y="${t + 27}">Zapfstellen</text>
+${pumpSvg('pump', 'Zirkulationspumpe', 835, t + 48, 1, -90)}
+<rect class="box" x="900" y="${t}" width="306" height="64" rx="12"/><text class="t" x="914" y="${t + 27}">Zapfstellen</text>
 ${value({ id: 'circulation', entity: e.circulation, x: 914, y: t + 51, name: 'Leistung Zirkulationspumpe', w: 170, cls: 'n', a: 'start' })}
-${config.floors.map((f, i) => floorSvg(f, i, config.floors, geo.boxes[i], 900, 290)).join('')}
+${config.floors.map((f, i) => floorSvg(f, i, config.floors, geo.boxes[i], 900, 306)).join('')}
 ${noteSvg(config, 902, geo.note)}</svg>`;
   },
 };
@@ -498,7 +521,7 @@ const NARROW = {
 <rect class="box" x="10" y="498" width="320" height="50" rx="12"/>
 <g data-id="pipes"></g>
 <path class="coil" data-id="coil" d="M40 308V357L28 369L52 381L28 393L52 405L40 417V432H165"/>
-<circle class="part" cx="205" cy="128" r="14"/><path class="sym" d="M199 120V136L214 128Z"/>
+${pumpSvg('mainPump', 'Umwälzpumpe', 205, 128, 0.95, 90)}
 <g class="heater" data-id="heater"><rect class="part" x="232" y="115" width="50" height="26" rx="5"/></g><path class="sym" d="M259 117L250 129H256L253 139L264 126H258Z"/>
 ${small(205, 160, 'Pumpe')}${value({ id: 'heaterText', entity: e.heater_1, x: 265, y: 160, name: 'E-Heizung', w: 72, cls: 's', h: 24 })}
 <path class="part" d="M315 118L328 128L315 138ZM341 118L328 128L341 138ZM318 141L328 128L338 141Z"/>
@@ -517,7 +540,7 @@ ${value({ id: 'circuit_setpoint', entity: e.circuit_setpoint, x: 272, y: 418, na
 ${title(104, 333, 'Warmwasser')}${small(104, 351, l.tank)}
 ${value({ id: 'hot_water', entity: e.hot_water, x: 108, y: 392, name: 'Warmwassertemperatur', w: 100, cls: 'big' })}
 ${value({ id: 'hot_water_setpoint', entity: e.hot_water_setpoint, x: 108, y: 417, name: 'Warmwasser-Solltemperatur', w: 100, cls: 'n', prefix: 'Soll ', h: 24 })}
-<circle class="part" cx="130" cy="483" r="9"/><path class="sym" d="M125 487H135L130 478Z"/>
+${pumpSvg('pump', 'Zirkulationspumpe', 130, 483, 0.72, 0)}
 <text class="t" x="24" y="529">Zapfstellen</text>
 ${value({ id: 'circulation', entity: e.circulation, x: 318, y: 529, name: 'Leistung Zirkulationspumpe', w: 160, cls: 'n', a: 'end' })}
 ${config.floors.map((f, i) => floorSvg(f, i, config.floors, geo.boxes[i], 10, 320)).join('')}
@@ -545,6 +568,19 @@ function fan(x, y, scale) {
   return `<circle class="part" cx="${x}" cy="${y}" r="${66 * scale}"/><g transform="translate(${x} ${y}) scale(${scale})"><g class="fan" data-id="fan"><circle r="60" fill="none"/>${blades}<circle r="10"/></g></g>`;
 }
 
+/* Pumpe: im Stillstand das Pumpensymbol (zeigt in Fließrichtung), im Betrieb ein drehendes Laufrad. */
+function pumpSvg(id, name, x, y, scale, angle) {
+  const wheel = [0, 120, 240].map((w) => `<path transform="rotate(${w})" d="M0 0C-1 -5 2 -9 8 -9C9 -4 6 0 0 0Z"/>`).join('');
+  return `<g class="pump ${id}" data-id="${id}" transform="translate(${x} ${y}) scale(${scale})"><title>${name}</title><circle class="part" r="15"/><path class="sym still" transform="rotate(${angle})" d="M-8 6H8L0 -9Z"/><g class="wheel"><circle r="12" fill="none"/>${wheel}</g></g>`;
+}
+
+/* Fenstersymbol, 18 x 18, Mittelpunkt bei x/y. Zustand als Klasse: closed, open, unknown. */
+function windowSvg(id, x, y) {
+  return `<g class="window" data-id="${id}" role="button" tabindex="0" transform="translate(${x} ${y})"><title></title><rect class="hit" x="-12" y="-11" width="24" height="22" rx="5"/><rect class="frame" x="-8" y="-8" width="16" height="16" rx="1.5"/><path class="bars" d="M0 -8V8M-8 0H8"/><path class="sash" d="M-8 -8L2 -5V11L-8 8Z"/><text class="ask" y="5" text-anchor="middle">?</text></g>`;
+}
+
+const FLAME = 'M0 -8C1 -4 5 -2 5 3A5 5 0 0 1 -5 3C-5 0 -3 -1 -3 -4C-1 -3 0 -5 0 -8Z';
+
 function houseSvg(index, floors) {
   const step = 54 / floors.length;
   const cellar = floors.findIndex((f) => f.underground);
@@ -553,21 +589,32 @@ function houseSvg(index, floors) {
   return `<path d="M2 24L32 3L62 24Z"/>${levels}<path d="M-2 ${ground}H8M56 ${ground}H66"/>`;
 }
 
+/* Staucht lange Raumnamen auf den freien Platz. Gemessen wird in der fetten Schrift der Wärmeanforderung. */
+let pen;
+function fitted(text, room) {
+  pen ??= document.createElement('canvas').getContext('2d');
+  pen.font = '600 15px Roboto, "Segoe UI", sans-serif';
+  return pen.measureText(text).width > room ? ` textLength="${room}" lengthAdjust="spacingAndGlyphs"` : '';
+}
+
 function floorSvg(f, i, floors, box, x, w) {
   const info = f.info ?? (f.rooms.length > 1 ? `Ø aus ${f.rooms.length} Räumen` : '');
   const first = f.radiators[0];
   const right = w - 10;
+  const windows = f.rooms.some((r) => r.windows.length);
   const rooms = f.rooms
     .map((r, n) => {
       const y = 119 + 24 * n;
-      return `<text class="n" x="86" y="${y}">${esc(r.name)}</text>${value({ id: `f${i}r${n}`, entity: r.entity, x: right, y, name: `Temperatur ${r.name}`, w: 72, cls: 'n', a: 'end', h: 23 })}`;
+      const end = windows ? right - 24 : right;
+      return `<g class="room" data-id="f${i}d${n}"><title></title><path class="flame" transform="translate(74 ${y - 4})" d="${FLAME}"/><text class="n" x="86" y="${y}"${fitted(r.name, end - 144)}>${esc(r.name)}</text></g>${value({ id: `f${i}r${n}`, entity: r.entity, x: end, y, name: `Temperatur ${r.name}`, w: 60, cls: 'n', a: 'end', h: 23 })}${r.windows.length ? windowSvg(`f${i}w${n}`, right - 9, y - 5) : ''}`;
     })
     .join('');
   return `<g transform="translate(${x} ${box.y})"><rect class="box" width="${w}" height="${box.h}" rx="12"/>
 <g class="house" data-id="f${i}house" transform="translate(12 22)">${houseSvg(i, floors)}</g>
-<text class="t" x="86" y="30">${esc(f.name)}</text><text class="s" x="86" y="49">${esc(info)}</text>
+${info ? `<text class="t" x="86" y="30">${esc(f.name)}</text>` : ''}<g class="room" data-id="f${i}d"><title></title>${info ? `<text class="s" x="86" y="49">${esc(info)}</text>` : `<text class="t" x="86" y="30">${esc(f.name)}</text>`}<path class="flame after" d="${FLAME}"/></g>
 ${value({ id: `f${i}t`, entity: f.temperature, x: right, y: 37, name: `${f.rooms.length > 1 ? 'Durchschnittstemperatur' : 'Temperatur'} ${f.name}`, w: 86, cls: 'big', a: 'end' })}
 ${f.radiators.length ? value({ id: `f${i}n`, entity: f.count_entity ?? first?.demand ?? first?.entity, x: 86, y: 82, name: `Heizkörper aktiv ${f.name}`, w: right - 86, cls: 'n', a: 'start' }) : ''}
+${f.windows.length ? windowSvg(`f${i}w`, right - 9, 57) : ''}
 ${f.rooms.length ? `<path class="line" d="M86 97H${right}"/>` : ''}${rooms}</g>`;
 }
 
@@ -611,7 +658,8 @@ const STYLE = `
 :host{display:block}
 .wrap{--vl:#d9483b;--rl:#3a80c9;--ww:#e0871b;--zi:#9560bf;--kw:#2496a5;--glow:#f59e0b;--bg:var(--ha-card-background,var(--card-background-color,#fff));padding:16px;color:var(--primary-text-color,#1f2937)}
 .wrap{--heating:#f47230;--hot_water:#6a4ce2;--defrost:#00b894;--pause:color-mix(in srgb,currentColor 20%,var(--bg));--standstill:color-mix(in srgb,currentColor 55%,var(--bg));--other:color-mix(in srgb,currentColor 35%,var(--bg))}
-.wrap.dark{--heating:#e76624;--hot_water:#9887ef;--defrost:#00a888}
+.wrap{--demand:#b45309;--open:#1d6fc4}
+.wrap.dark{--demand:#f59e0b;--open:#5aa9f0;--heating:#e76624;--hot_water:#9887ef;--defrost:#00a888}
 .wrap.small{padding:10px 8px}
 svg{display:block;width:100%;height:auto;margin:0 auto;font-family:inherit}
 svg.wide{max-width:1400px}
@@ -644,6 +692,28 @@ text{fill:currentColor;font-size:15px}
 .house.on path,.house.on rect{stroke:var(--glow)}
 .house.on .level{fill:var(--glow)}
 .house.on{filter:drop-shadow(0 0 7px var(--glow))}
+.room text{transition:fill .6s}
+.room.on text{fill:var(--demand);font-weight:600}
+.flame{fill:var(--demand);opacity:0;transition:opacity .6s}
+.room.on .flame{opacity:1}
+.window{cursor:pointer;outline:none}
+.window .hit{fill:transparent}
+.window:hover .hit,.window:focus-visible .hit{fill:color-mix(in srgb,currentColor 12%,transparent)}
+.window:focus-visible .hit{stroke:currentColor;stroke-width:1.5}
+.window .frame,.window .bars{fill:none;stroke:color-mix(in srgb,currentColor 50%,var(--bg));stroke-width:1.6}
+.window .sash,.window .ask{display:none}
+.window.open .frame{stroke:var(--open)}
+.window.open .bars{display:none}
+.window.open .sash{display:inline;fill:color-mix(in srgb,var(--open) 40%,var(--bg));stroke:var(--open);stroke-width:1.6;stroke-linejoin:round}
+.window.unknown .frame{stroke-dasharray:3 2}
+.window.unknown .bars{display:none}
+.window.unknown .ask{display:inline;font-size:13px;font-weight:600}
+.pump{--c:var(--zi)}.pump.mainPump{--c:var(--vl)}
+.pump .wheel{display:none;fill:var(--c);transform-box:fill-box;transform-origin:center}
+.pump.on .part{stroke:var(--c)}
+.pump.on .still{display:none}
+.pump.on .wheel{display:inline;animation:spin 1.2s linear infinite}
+.pump.slow .wheel{animation-duration:4.8s}
 .heater.on rect{fill:var(--glow);stroke:var(--glow)}
 .k rect{fill:transparent}
 .k[data-e]{cursor:pointer;outline:none}
@@ -680,7 +750,7 @@ button:focus-visible,.strip:focus-visible{outline:2px solid currentColor;outline
 [hidden]{display:none!important}
 @keyframes flow{to{stroke-dashoffset:-24}}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.f,.fan.on{animation:none}}`;
+@media (prefers-reduced-motion:reduce){.f,.fan.on,.pump.on .wheel{animation:none}.room text,.flame{transition:none}}`;
 
 /* ---------- Konfiguration prüfen und ergänzen ---------- */
 function normalize(config) {
@@ -690,11 +760,20 @@ function normalize(config) {
   if (config.floors !== undefined && !Array.isArray(config.floors)) throw new Error('"floors" muss eine Liste sein.');
   const floors = (config.floors ?? []).map((f, i) => {
     if (!f?.name) throw new Error(`Etage ${i + 1}: "name" fehlt.`);
-    const rooms = f.rooms ?? [];
+    const list = f.rooms ?? [];
     const radiators = (f.radiators ?? []).map((r) => (typeof r === 'string' ? { entity: r } : r));
-    if (!Array.isArray(rooms) || rooms.some((r) => !r?.entity || !r?.name)) throw new Error(`${f.name}: Jeder Raum braucht "name" und "entity".`);
+    if (!Array.isArray(list) || list.some((r) => !r?.entity || !r?.name)) throw new Error(`${f.name}: Jeder Raum braucht "name" und "entity".`);
     if (radiators.some((r) => !r?.entity)) throw new Error(`${f.name}: Jeder Heizkörper braucht "entity".`);
-    return { ...f, rooms, radiators };
+    const rooms = list.map((r) => ({ ...r, windows: [r.window ?? []].flat() }));
+    const stray = radiators.find((r) => r.room !== undefined && !rooms.some((x) => x.name === r.room));
+    if (stray) throw new Error(`${f.name}: Der Heizkörper ${stray.entity} nennt den Raum "${stray.room}", der unter "rooms" fehlt.`);
+    const twice = radiators.find((r) => r.room !== undefined && rooms.filter((x) => x.name === r.room).length > 1);
+    if (twice) throw new Error(`${f.name}: Der Raum "${twice.room}" steht mehrfach unter "rooms".`);
+    const windows = [f.window ?? []].flat();
+    if ([...windows, ...rooms.flatMap((r) => r.windows)].some((id) => typeof id !== 'string' || !id)) {
+      throw new Error(`${f.name}: "window" braucht eine Entität oder eine Liste von Entitäten.`);
+    }
+    return { ...f, rooms, radiators, windows };
   });
   return {
     ...config,
@@ -710,7 +789,8 @@ function usedEntities(config) {
   const ids = new Set(Object.values(config.entities));
   for (const f of config.floors) {
     ids.add(f.temperature);
-    f.rooms.forEach((r) => ids.add(r.entity));
+    f.windows.forEach((id) => ids.add(id));
+    f.rooms.forEach((r) => [r.entity, ...r.windows].forEach((id) => ids.add(id)));
     f.radiators.forEach((r) => ids.add(r.entity).add(r.demand));
   }
   ids.delete(undefined);
@@ -731,7 +811,7 @@ class WeishauptHeatpumpCard extends HTMLElement {
     const root = this.attachShadow({ mode: 'open' });
     root.addEventListener('click', (ev) => this._open(ev.target));
     root.addEventListener('keydown', (ev) => {
-      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('g[data-e]')) {
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('g[role=button]')) {
         ev.preventDefault();
         this._open(ev.target);
       } else if ((ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && ev.target === this._el?.strip) {
@@ -832,12 +912,22 @@ class WeishauptHeatpumpCard extends HTMLElement {
       this._el[`f${i}n`]?.classList.toggle('warm', data.glow);
       this._el[`f${i}house`].classList.toggle('on', data.glow);
       this._el[`f${i}house`].classList.toggle('waiting', data.waiting);
-      f.rooms.forEach((r, n) => this._text(`f${i}r${n}`, fmt(stateOf(r.entity)?.state)));
+      f.rooms.forEach((r, n) => {
+        this._text(`f${i}r${n}`, fmt(stateOf(r.entity)?.state));
+        this._demand(`f${i}d${n}`, data.rooms[n].demand);
+        this._window(`f${i}w${n}`, data.rooms[n].window, r.name);
+      });
+      // Etage mit nur einem Raum: Dessen Name steht in der Zeile unter dem Etagennamen.
+      this._demand(`f${i}d`, !f.rooms.length && data.wants);
+      this._window(`f${i}w`, data.window, f.info ?? f.name);
     });
 
     this._el.fan.classList.toggle('on', m.fan);
     this._el.heater.classList.toggle('on', m.heater);
     this._el.coil.classList.toggle('on', m.hotWater);
+    this._el.pump.classList.toggle('on', m.tap === true);
+    this._el.mainPump.classList.toggle('on', m.producing || m.pause);
+    this._el.mainPump.classList.toggle('slow', m.pause);
     this._pipes(m);
     this._alarms(m.alarms);
 
@@ -852,6 +942,31 @@ class WeishauptHeatpumpCard extends HTMLElement {
     if (active === null) return 'Heizkörper: –';
     if (active > 0 && !heating) return `${active} von ${total} ${active === 1 ? 'fordert' : 'fordern'} Wärme`;
     return `${active} von ${total} Heizkörpern ${active === 1 ? 'heizt' : 'heizen'}`;
+  }
+
+  _demand(id, on) {
+    const el = this._el[id];
+    if (el.classList.contains('on') === on) return;
+    el.classList.toggle('on', on);
+    const flame = el.querySelector('.after');
+    if (flame) {
+      // Hinter dem Text, dessen Breite erst im Browser feststeht
+      const text = el.querySelector('text');
+      const width = text.getComputedTextLength() || text.textContent.length * 8;
+      flame.setAttribute('transform', `translate(${86 + width + 11} ${text.getAttribute('y') - 5})`);
+    }
+    el.querySelector('title').textContent = on ? 'Fordert Wärme an' : '';
+  }
+
+  _window(id, data, room) {
+    const el = this._el[id];
+    if (!el || !data) return;
+    const label = `${room}: ${data.text}`;
+    if (el.dataset.e === data.entity && el.getAttribute('aria-label') === `${label}, Verlauf öffnen`) return;
+    el.setAttribute('class', `window ${data.state}`);
+    el.dataset.e = data.entity;
+    el.setAttribute('aria-label', `${label}, Verlauf öffnen`);
+    el.querySelector('title').textContent = label;
   }
 
   _text(id, text, spoken = text) {

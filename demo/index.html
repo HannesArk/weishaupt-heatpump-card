@@ -28,10 +28,10 @@ const config = {
   entities: Object.fromEntries(['status', 'supply', 'return', 'circuit_supply', 'circuit_setpoint', 'modulation', 'power', 'outdoor', 'intake',
     'hot_water', 'hot_water_setpoint', 'circulation', 'heater_1', 'heater_2', 'error', 'warning', 'error_free', 'fault', 'cop_month', 'cop_yesterday', 'electricity_today', 'heat_today'].map((k) => [k, `sensor.${k}`])),
   floors: [
-    { name: 'Obergeschoss', rooms: [1, 2, 3, 4].map((n) => ({ name: `Zimmer ${n}`, entity: `sensor.room_${n}` })),
-      radiators: [1, 2, 3, 4].map((n) => ({ entity: `sensor.valve_${n}`, above: 10 })) },
-    { name: 'Erdgeschoss', info: 'Wohnzimmer', temperature: 'sensor.living', radiators: [1, 2].map((n) => ({ entity: `climate.living_trv_${n}`, demand: 'climate.living' })) },
-    { name: 'Keller', info: 'Büro', underground: true, temperature: 'sensor.office', radiators: [{ entity: 'climate.office' }] },
+    { name: 'Obergeschoss', rooms: [1, 2, 3, 4].map((n) => ({ name: `Zimmer ${n}`, entity: `sensor.room_${n}`, window: `binary_sensor.window_${n}` })),
+      radiators: [1, 2, 3, 4].map((n) => ({ entity: `sensor.valve_${n}`, above: 10, room: `Zimmer ${n}` })) },
+    { name: 'Erdgeschoss', info: 'Wohnzimmer', window: 'binary_sensor.window_5', temperature: 'sensor.living', radiators: [1, 2].map((n) => ({ entity: `climate.living_trv_${n}`, demand: 'climate.living' })) },
+    { name: 'Keller', info: 'Büro', window: ['binary_sensor.window_6', 'binary_sensor.window_7'], underground: true, temperature: 'sensor.office', radiators: [{ entity: 'climate.office' }] },
   ],
 };
 const base = {
@@ -44,6 +44,7 @@ const off = { modulation: '0', power: '20' };
 const cases = {
   heizen: {},
   pause: off,
+  'fenster offen': { ...off, _open: [2, 5], _silent: [7] },
   standzeit: { ...off, status: 'display_15', circuit_supply: 'unknown' },
   warmwasser: { status: 'display_20', modulation: '60', power: '1500', circuit_supply: 'unknown', circulation: '7' },
   abtauen: { status: 'display_8', modulation: '40', power: '900' },
@@ -71,6 +72,7 @@ function hassFor(name) {
   const c = { ...base, ...cases[name] };
   const states = {};
   for (const [k, v] of Object.entries(c)) if (k[0] !== '_') states[`sensor.${k}`] = { entity_id: `sensor.${k}`, state: v, attributes: {} };
+  for (const n of [1, 2, 3, 4, 5, 6, 7]) states[`binary_sensor.window_${n}`] = { state: (c._open ?? []).includes(n) ? 'on' : (c._silent ?? []).includes(n) ? 'unavailable' : 'off', attributes: {} };
   states['climate.living'] = { state: 'heat', attributes: { hvac_action: c._living ?? 'heating' } };
   states['climate.living_trv_1'] = states['climate.living_trv_2'] = { state: 'heat', attributes: {} };
   states['climate.office'] = { state: 'heat', attributes: { hvac_action: 'idle' } };
