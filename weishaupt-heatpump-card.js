@@ -3,7 +3,7 @@
  * Live-Schema einer Weishaupt-Wärmepumpe für Home-Assistant-Dashboards.
  * Eine Datei, keine Abhängigkeiten, kein Build-Schritt.
  */
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const TYPE = 'weishaupt-heatpump-card';
 
 /* ---------- Betriebsanzeige der Wärmepumpe (letzte Zahl im Zustand) ---------- */
@@ -561,17 +561,17 @@ function value({ id, entity, x, y, name, w = 80, cls = '', a = 'middle', h = 30,
 }
 
 function fan(x, y, scale) {
-  const blades = [0, 72, 144, 216, 288]
-    .map((w) => `<path transform="rotate(${w})" d="M-4 -5C-20 -23 -18 -49 0 -58C16 -53 16 -27 4 -5Z"/>`)
+  const blades = [0, 120, 240]
+    .map((w) => `<path transform="rotate(${w})" d="M-6.4 -7.7Q-22.8 -25.3 0 -57A57 57 0 0 1 52.8 -21.4Q20.9 -26.8 7.7 -6.4Z"/>`)
     .join('');
-  // Der unsichtbare Kreis gibt der Drehung einen festen Mittelpunkt.
-  return `<circle class="part" cx="${x}" cy="${y}" r="${66 * scale}"/><g transform="translate(${x} ${y}) scale(${scale})"><g class="fan" data-id="fan"><circle r="60" fill="none"/>${blades}<circle r="10"/></g></g>`;
+  // Ohne transform-box und transform-origin dreht sich alles um den Nullpunkt der Gruppe, also um die Nabe.
+  return `<circle class="part" cx="${x}" cy="${y}" r="${66 * scale}"/><g transform="translate(${x} ${y}) scale(${scale})"><g class="fan" data-id="fan">${blades}<circle class="hub" r="12"/></g></g>`;
 }
 
 /* Pumpe: im Stillstand das Pumpensymbol (zeigt in Fließrichtung), im Betrieb ein drehendes Laufrad. */
 function pumpSvg(id, name, x, y, scale, angle) {
   const wheel = [0, 120, 240].map((w) => `<path transform="rotate(${w})" d="M0 0C-1 -5 2 -9 8 -9C9 -4 6 0 0 0Z"/>`).join('');
-  return `<g class="pump ${id}" data-id="${id}" transform="translate(${x} ${y}) scale(${scale})"><title>${name}</title><circle class="part" r="15"/><path class="sym still" transform="rotate(${angle})" d="M-8 6H8L0 -9Z"/><g class="wheel"><circle r="12" fill="none"/>${wheel}</g></g>`;
+  return `<g class="pump ${id}" data-id="${id}" transform="translate(${x} ${y}) scale(${scale})"><title>${name}</title><circle class="part" r="15"/><path class="sym still" transform="rotate(${angle})" d="M-8 6H8L0 -9Z"/><g class="wheel">${wheel}</g></g>`;
 }
 
 /* Fenstersymbol, 18 x 18, Mittelpunkt bei x/y. Zustand als Klasse: closed, open, unknown. */
@@ -683,7 +683,8 @@ text{fill:currentColor;font-size:15px}
 .coil{fill:none;stroke:color-mix(in srgb,var(--vl) 40%,var(--bg));stroke-width:4;stroke-linejoin:round}
 .coil.on{stroke:var(--vl)}
 .line{fill:none;stroke:color-mix(in srgb,currentColor 18%,var(--bg));stroke-width:1}
-.fan{fill:color-mix(in srgb,currentColor 45%,var(--bg));transform-box:fill-box;transform-origin:center}
+.fan{fill:color-mix(in srgb,currentColor 45%,var(--bg))}
+.fan .hub{stroke:var(--bg);stroke-width:3}
 .fan.on{fill:var(--glow);animation:spin 3s linear infinite}
 .house path,.house rect{fill:none;stroke:color-mix(in srgb,currentColor 45%,var(--bg));stroke-width:2;stroke-linejoin:round}
 .house .level{fill:color-mix(in srgb,currentColor 30%,var(--bg))}
@@ -709,7 +710,7 @@ text{fill:currentColor;font-size:15px}
 .window.unknown .bars{display:none}
 .window.unknown .ask{display:inline;font-size:13px;font-weight:600}
 .pump{--c:var(--zi)}.pump.mainPump{--c:var(--vl)}
-.pump .wheel{display:none;fill:var(--c);transform-box:fill-box;transform-origin:center}
+.pump .wheel{display:none;fill:var(--c)}
 .pump.on .part{stroke:var(--c)}
 .pump.on .still{display:none}
 .pump.on .wheel{display:inline;animation:spin 1.2s linear infinite}
